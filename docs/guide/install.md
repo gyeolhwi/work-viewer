@@ -3,11 +3,11 @@ id: guide-install
 title: 설치·실행과 다른 기기에서 보기
 category: guide
 summary: bun으로 뷰어를 systemd·launchd 서비스로 등록하고, 환경 변수와 Tailscale serve·SSH 터널로 아이패드·폰에서 여는 방법
-keywords: [설치, install, install.sh, systemd, launchd, Tailscale, SSH 터널, WORK_ROOT, PORT, 서비스 재시작, 제거]
+keywords: [설치, install, install.sh, systemd, launchd, Tailscale, SSH 터널, WORK_ROOT, PORT, MOUNTS, Downloads, ALLOWED_HOSTS, 서비스 재시작, 제거]
 related_files:
   - scripts/install.sh
   - server.ts
-last_updated: "2026-11-12"
+last_updated: "2026-12-11"
 ---
 # 설치·실행과 다른 기기에서 보기
 
@@ -75,3 +75,13 @@ WORK_ROOT=~/Work PORT=7320 bun server.ts
 | `PORT` | `7320` | 포트 |
 | `HOST` | `127.0.0.1` | 여는 주소. 바깥에 직접 열지 않는다 |
 | `STATE_DIR` | `~/.local/state/work-viewer` | 바뀐 파일 기록(`activity.jsonl`, 30일치) 위치 |
+| `MOUNTS` | 없음 | 작업공간 밖에서 함께 열 폴더. `이름=절대경로`를 쉼표로 잇는다. 예: `Downloads=/home/me/Downloads`. 루트 목록에 그 이름으로 보이고 보기·내려받기·올리기가 된다. 바뀐 파일 감시·검색에는 들어가지 않는다 |
+| `ALLOWED_HOSTS` | 없음 | 올리기를 받을 추가 호스트 이름(쉼표 구분). `localhost`·`127.0.0.1`·`*.ts.net`은 기본 허용 |
+
+서비스에 넣을 때는 설치 스크립트가 다시 써도 지워지지 않게 drop-in 파일을 쓴다.
+
+```sh
+mkdir -p ~/.config/systemd/user/work-viewer.service.d
+printf "[Service]\nEnvironment=MOUNTS=Downloads=%s/Downloads\n" "$HOME" > ~/.config/systemd/user/work-viewer.service.d/mounts.conf
+systemctl --user daemon-reload && systemctl --user restart work-viewer
+```

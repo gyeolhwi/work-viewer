@@ -3,7 +3,7 @@ id: spec-server
 title: 서버 구조·API·파일 감시와 에이전트 요약
 category: spec
 summary: Bun 서버가 작업공간을 감시해 SSE로 알리고, git·herdr·Claude Code 대화 기록을 읽어 API로 내주는 방식과 감추는 파일 규칙
-keywords: [server.ts, API, 업로드, 올리기, CSRF, SSE, 파일 감시, activity.jsonl, herdr, agent-summary, Claude 대화 기록, git log, 비밀 파일, 보안]
+keywords: [server.ts, API, MOUNTS, Downloads, 업로드, 올리기, CSRF, SSE, 파일 감시, activity.jsonl, herdr, agent-summary, Claude 대화 기록, git log, 비밀 파일, 보안]
 related_files:
   - server.ts
   - agent-summary.ts
@@ -53,7 +53,7 @@ last_updated: "2026-12-11"
 
 ## 감추는 것
 
-- 작업공간 밖 경로는 열지 않는다(실제 경로로 바꿔 확인).
+- 작업공간 밖 경로는 열지 않는다(실제 경로로 바꿔 확인). 예외는 `MOUNTS`로 지정한 폴더뿐이다. 경로 첫 조각이 마운트 이름이면 그 폴더를 기준으로 같은 검사를 하므로, 그 폴더 밖으로는 나갈 수 없다. `/api/ls?path=`(루트)에 마운트 이름이 폴더로 함께 나온다.
 - `.env`, `.pem`, `.key`, `id_rsa` 같은 키 파일, 이름에 `credentials`가 든 파일은 목록에만 보이고 내용은 내주지 않는다.
 - `.git`, `node_modules`, `__pycache__` 등은 감시와 목록에서 뺀다.
 
