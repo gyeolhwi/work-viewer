@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 T=$(mktemp -d); PORT=${PORT:-7398}; BASE="http://127.0.0.1:$PORT"
 mkdir -p "$T/root/Projects/demo/.git" "$T/outside" "$T/dl"; ln -s "$T/outside" "$T/dl/escape"; echo old > "$T/root/Projects/demo/exists.txt"
 ln -s "$T/outside" "$T/root/Projects/escape"
-echo hi > "$T/a.txt"; echo hi > "$T/exists.txt"; echo x > "$T/.env"
+echo secret > "$T/dl/CREDENTIAL.md"; echo hi > "$T/a.txt"; echo hi > "$T/exists.txt"; echo x > "$T/.env"
 WORK_ROOT="$T/root" MOUNTS="Downloads=$T/dl" PORT=$PORT bun server.ts > "$T/log" 2>&1 & PID=$!
 trap 'kill $PID 2>/dev/null; rm -rf "$T"' EXIT
 for _ in $(seq 50); do curl -s -o /dev/null "$BASE/" && break; sleep 0.1; done
@@ -41,4 +41,5 @@ check "Downloads 파일 열기"       200 "$(curl -s -o /dev/null -w '%{http_cod
 curl -s "$BASE/api/stat?path=Downloads/a.txt" | grep -q '"path":"Downloads/a.txt"' && echo "ok   경로 표기 Downloads/a.txt" || { echo "FAIL 경로 표기"; fail=1; }
 check "Downloads/.. 탈출 거부"     404 "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/ls?path=Downloads/..")"
 check "Downloads 링크 탈출 거부"   404 "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/ls?path=Downloads/escape")"
+check "CREDENTIAL.md 내용 숨김"     404 "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/raw?path=Downloads/CREDENTIAL.md")"
 exit $fail

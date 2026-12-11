@@ -28,7 +28,7 @@ const recentTmp = new Map<string, number>();
 // 목록·검색에서 숨기는 이름
 const HIDDEN = new Set([".git", "node_modules", "__pycache__", ".DS_Store", ".omc"]);
 // 내용을 내려주지 않는 파일 (이름만 보임)
-const SECRET = [/^\.env(\..*)?$/, /\.pem$/, /\.key$/, /^id_(rsa|ed25519|ecdsa)/, /credentials/i, /\.p12$/];
+const SECRET = [/^\.env(\..*)?$/, /\.pem$/, /\.key$/, /^id_(rsa|ed25519|ecdsa)/, /credential/i, /\.p12$/];
 
 const TEXT_EXT = new Set([".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs",
   ".py", ".sh", ".bash", ".zsh", ".css", ".scss", ".html", ".htm", ".php", ".sql", ".xml", ".svg", ".csv", ".tsv", ".ini",

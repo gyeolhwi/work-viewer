@@ -54,7 +54,7 @@ last_updated: "2026-12-11"
 ## 감추는 것
 
 - 작업공간 밖 경로는 열지 않는다(실제 경로로 바꿔 확인). 예외는 `MOUNTS`로 지정한 폴더뿐이다. 경로 첫 조각이 마운트 이름이면 그 폴더를 기준으로 같은 검사를 하므로, 그 폴더 밖으로는 나갈 수 없다. `/api/ls?path=`(루트)에 마운트 이름이 폴더로 함께 나온다.
-- `.env`, `.pem`, `.key`, `id_rsa` 같은 키 파일, 이름에 `credentials`가 든 파일은 목록에만 보이고 내용은 내주지 않는다.
+- `.env`, `.pem`, `.key`, `id_rsa` 같은 키 파일, 이름에 `credential`이 든 파일(CREDENTIAL.md·credentials.json 등)은 목록에만 보이고 내용은 내주지 않는다.
 - `.git`, `node_modules`, `__pycache__` 등은 감시와 목록에서 뺀다.
 
 ## 바뀐 파일 기록
