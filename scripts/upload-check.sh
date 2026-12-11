@@ -4,10 +4,10 @@
 set -u
 cd "$(dirname "$0")/.."
 T=$(mktemp -d); PORT=${PORT:-7398}; BASE="http://127.0.0.1:$PORT"
-mkdir -p "$T/root/Projects/demo/.git" "$T/outside"; echo old > "$T/root/Projects/demo/exists.txt"
+mkdir -p "$T/root/Projects/demo/.git" "$T/outside" "$T/dl"; ln -s "$T/outside" "$T/dl/escape"; echo old > "$T/root/Projects/demo/exists.txt"
 ln -s "$T/outside" "$T/root/Projects/escape"
 echo hi > "$T/a.txt"; echo hi > "$T/exists.txt"; echo x > "$T/.env"
-WORK_ROOT="$T/root" PORT=$PORT bun server.ts > "$T/log" 2>&1 & PID=$!
+WORK_ROOT="$T/root" MOUNTS="Downloads=$T/dl" PORT=$PORT bun server.ts > "$T/log" 2>&1 & PID=$!
 trap 'kill $PID 2>/dev/null; rm -rf "$T"' EXIT
 for _ in $(seq 50); do curl -s -o /dev/null "$BASE/" && break; sleep 0.1; done
 
@@ -33,4 +33,12 @@ check "Origin 없음 거부"         403 "$(curl -s -o /dev/null -w '%{http_code
 check "숨김 폴더 거부"           404 "$(up Projects/demo/.git "$BASE" "$T/a.txt")"
 check "DNS 리바인딩 거부"        403 "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://evil.example:'$PORT -H 'Host: evil.example:'$PORT -F "file=@$T/a.txt;filename=c.txt" "$BASE/api/upload?path=Projects/demo")"
 check "프록시 Host 허용"         200 "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://box.ts.net:8443' -H 'X-Forwarded-Host: box.ts.net:8443' -F "file=@$T/a.txt;filename=b.txt" "$BASE/api/upload?path=Projects/demo")"
+# MOUNTS: 작업공간 밖 허용 폴더
+curl -s "$BASE/api/ls?path=" | grep -q '"name":"Downloads","dir":true' && echo "ok   루트 목록에 Downloads" || { echo "FAIL 루트 목록에 Downloads 없음"; fail=1; }
+check "Downloads 에 올리기"       200 "$(up Downloads "$BASE" "$T/a.txt")"
+[ -f "$T/dl/a.txt" ] && echo "ok   Downloads 실제 폴더에 저장" || { echo "FAIL Downloads 에 없음"; fail=1; }
+check "Downloads 파일 열기"       200 "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/raw?path=Downloads/a.txt")"
+curl -s "$BASE/api/stat?path=Downloads/a.txt" | grep -q '"path":"Downloads/a.txt"' && echo "ok   경로 표기 Downloads/a.txt" || { echo "FAIL 경로 표기"; fail=1; }
+check "Downloads/.. 탈출 거부"     404 "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/ls?path=Downloads/..")"
+check "Downloads 링크 탈출 거부"   404 "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/ls?path=Downloads/escape")"
 exit $fail

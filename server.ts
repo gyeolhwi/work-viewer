@@ -8,6 +8,13 @@ const ROOT = realpathSync(resolve(process.env.WORK_ROOT ?? `${process.env.HOME}/
 const PORT = Number(process.env.PORT ?? 7320);
 const HOST = process.env.HOST ?? "127.0.0.1";
 const PUBLIC = join(import.meta.dir, "public");
+// 작업공간 밖에서 따로 여는 폴더: MOUNTS="Downloads=/home/me/Downloads,이름=경로". 루트 목록에 이 이름으로 보인다.
+const MOUNTS = new Map<string, string>();
+for (const pair of (process.env.MOUNTS ?? "").split(",")) {
+  const i = pair.indexOf("="), name = pair.slice(0, i).trim(), dir = pair.slice(i + 1).trim();
+  if (i < 1 || !dir || /[\/\\]/.test(name) || name.startsWith(".")) continue;
+  try { if (statSync(dir).isDirectory()) MOUNTS.set(name, realpathSync(resolve(dir))); } catch { console.warn(`MOUNTS: ${dir} 없음, 건너뜀`); }
+}
 
 // 실시간 감시에서 빼는 경로 조각 (잡음이 많거나 볼 일이 없는 것)
 const NOISE = [/(^|\/)\.git(\/|$)/, /node_modules/, /__pycache__/, /(^|\/)\.omc(\/|$)/, /(^|\/)\.cache(\/|$)/,
@@ -36,17 +43,24 @@ const MIME: Record<string, string> = {
 };
 
 // ---------- 경로 안전 ----------
+// 첫 조각이 마운트 이름이면 그 폴더가 기준(base)이다. 기준 밖으로는 실제 경로로도 나갈 수 없다.
 async function safe(rel: string): Promise<string | null> {
-  const clean = (rel ?? "").replace(/^\/+/, "");
-  const abs = resolve(ROOT, clean);
-  if (abs !== ROOT && !abs.startsWith(ROOT + sep)) return null;
+  let clean = (rel ?? "").replace(/^\/+/, "");
+  const head = clean.split("/")[0];
+  const base = MOUNTS.get(head) ?? ROOT;
+  if (MOUNTS.has(head)) clean = clean.slice(head.length).replace(/^\/+/, "");
+  const abs = resolve(base, clean);
+  if (abs !== base && !abs.startsWith(base + sep)) return null;
   try {
     const real = await realpath(abs);
-    if (real !== ROOT && !real.startsWith(ROOT + sep)) return null;
+    if (real !== base && !real.startsWith(base + sep)) return null;
     return real;
   } catch { return null; }
 }
-const relOf = (abs: string) => relative(ROOT, abs).split(sep).join("/");
+function relOf(abs: string) {
+  for (const [name, dir] of MOUNTS) if (abs === dir || abs.startsWith(dir + sep)) return [name, ...relative(dir, abs).split(sep).filter(Boolean)].join("/");
+  return relative(ROOT, abs).split(sep).join("/");
+}
 const isSecret = (name: string) => SECRET.some((r) => r.test(name));
 // 업로드 파일 이름: 경로 조각·점으로 시작하는 이름(.envrc 등)·비밀 이름은 받지 않는다
 const badUploadName = (n: string) => !n || n.startsWith(".") || /[\/\\\0]/.test(n) || HIDDEN.has(n) || isSecret(n);
@@ -408,7 +422,12 @@ Bun.serve({
       if (p === "/api/ls") {
         const abs = await safe(url.searchParams.get("path") ?? "");
         if (!abs) return json({ error: "not found" }, 404);
-        return json({ path: relOf(abs), entries: await listDir(abs) });
+        const entries = await listDir(abs);
+        if (abs === ROOT) for (const [name, dir] of MOUNTS) {
+          const s = await stat(dir).catch(() => null);
+          if (s) entries.push({ name, dir: true, size: s.size, mtime: s.mtimeMs, count: (await readdir(dir).catch(() => [])).filter((n) => !HIDDEN.has(n)).length, secret: false });
+        }
+        return json({ path: relOf(abs), entries });
       }
       if (p === "/api/stat") {
         const abs = await safe(url.searchParams.get("path") ?? "");
