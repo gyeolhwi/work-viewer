@@ -17,6 +17,9 @@ docs:
   - SSH 터널
   - WORK_ROOT
   - PORT
+  - MOUNTS
+  - Downloads
+  - ALLOWED_HOSTS
   - 서비스 재시작
   - 제거
 - path: docs/guide/screens.md
@@ -41,6 +44,8 @@ docs:
   keywords:
   - server.ts
   - API
+  - MOUNTS
+  - Downloads
   - 업로드
   - 올리기
   - CSRF
