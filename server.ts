@@ -64,7 +64,7 @@ function relOf(abs: string) {
 const isSecret = (name: string) => SECRET.some((r) => r.test(name));
 // SHOW_SECRETS=1 로 켠 서버에서만 비밀 파일도 보고 고치고 지울 수 있다. 기본은 숨긴다(로그인이 없으므로).
 const SHOW_SECRETS = process.env.SHOW_SECRETS === "1";
-const hideSecret = (name: string) => !SHOW_SECRETS && isSecret(name);
+
 // 업로드 파일 이름: 경로 조각·점으로 시작하는 이름(.envrc 등)·비밀 이름은 받지 않는다
 const badUploadName = (n: string) => !n || n.startsWith(".") || /[\/\\\0]/.test(n) || HIDDEN.has(n) || isSecret(n);
 // 업로드를 받는 주소. DNS 리바인딩(공격자 도메인이 127.0.0.1을 가리킴)을 막으려고 정해 둔 이름만 받는다.
@@ -79,6 +79,9 @@ function sameOrigin(req: Request): boolean {
   try { host = new URL(o).host; } catch { return false; }
   return hostOk(host) && [req.headers.get("host"), req.headers.get("x-forwarded-host")].includes(host);
 }
+// 비밀 파일 내용을 내줄지: 켠 서버이고, 허용된 Host 로 왔고(DNS 리바인딩으로 키를 읽지 못하게), 점으로 시작하는 폴더(.ssh·.trash 등) 밖이어야 한다
+const secretOk = (req: Request, abs: string) => SHOW_SECRETS && hostOk(req.headers.get("host") ?? "")
+  && !relOf(abs).split("/").slice(0, -1).some((seg) => seg.startsWith(".") || HIDDEN.has(seg));
 // 폴더(dir)에 새 파일만 쓴다. 같은 이름이 있으면 덮어쓰지 않는다(wx).
 async function upload(req: Request, dirRel: string): Promise<Response> {
   if (!sameOrigin(req)) return json({ error: "다른 주소에서 온 요청은 받지 않습니다" }, 403);
@@ -474,12 +477,12 @@ Bun.serve({
         if (!abs) return json({ error: "not found" }, 404);
         const s = await stat(abs);
         const name = basename(abs);
-        return json({ path: relOf(abs), dir: s.isDirectory(), size: s.size, mtime: s.mtimeMs, secret: isSecret(name), locked: hideSecret(name),
+        return json({ path: relOf(abs), dir: s.isDirectory(), size: s.size, mtime: s.mtimeMs, secret: isSecret(name), locked: isSecret(name) && !secretOk(req, abs),
           text: !s.isDirectory() && isText(name) && s.size < 3_000_000, mime: MIME[extname(name).toLowerCase()] ?? null });
       }
       if (p === "/raw") {
         const abs = await safe(url.searchParams.get("path") ?? "");
-        if (!abs || hideSecret(basename(abs))) return new Response("not found", { status: 404 });
+        if (!abs || (isSecret(basename(abs)) && !secretOk(req, abs))) return new Response("not found", { status: 404 });
         const f = Bun.file(abs);
         const type = MIME[extname(abs).toLowerCase()] ?? (isText(basename(abs)) ? "text/plain; charset=utf-8" : "application/octet-stream");
         const headers: Record<string, string> = { "content-type": type, "cache-control": "no-cache",

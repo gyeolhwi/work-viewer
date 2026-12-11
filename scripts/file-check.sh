@@ -65,7 +65,7 @@ check "비밀 파일 내용 숨김"       404 "$(curl -s -o /dev/null -w '%{http
 
 # SHOW_SECRETS=1: 비밀 파일만 열리고 나머지 제한은 그대로
 kill $PID; wait $PID 2>/dev/null
-echo 'KEY=old' > "$D/.env"; echo x > "$D/.envrc"; echo x > "$T/.env"
+echo 'KEY=old' > "$D/.env"; echo s > "$D/sub/CREDENTIAL.md"; echo x > "$D/.envrc"; echo x > "$T/.env"
 SHOW_SECRETS=1 WORK_ROOT="$T/root" STATE_DIR="$T/state" PORT=$PORT bun server.ts > "$T/log2" 2>&1 & PID=$!
 for _ in $(seq 50); do curl -s -o /dev/null "$BASE/" && break; sleep 0.1; done
 E=Projects/demo/.env
@@ -80,5 +80,7 @@ check "켬: 숨김 폴더 삭제 거부"   404 "$(del Projects/demo/.git/config 
 check "켬: 비밀 아닌 점 파일 거부" 404 "$(put Projects/demo/.envrc 0 "$BASE" x)"
 check "켬: 비밀 이름 올리기 거부" 400 "$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: $BASE" -F "file=@$T/.env" "$BASE/api/upload?path=Projects/demo/sub")"
 check "켬: 비밀 파일 삭제"        200 "$(del $E "$BASE")"
+check "켬: 다른 Host 로는 내용 숨김" 404 "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: evil.example:$PORT" "$BASE/raw?path=Projects/demo/sub/CREDENTIAL.md")"
+check "켬: 휴지통 속 비밀 파일 숨김" 404 "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/raw?path=$(cd "$T/root" && ls -d .trash/*/Projects/demo/.env)")"
 same  "켬: 휴지통에 보관" KEY=new "$(ls -d "$T"/root/.trash/*/Projects/demo/.env 2>/dev/null)"
 exit $fail
