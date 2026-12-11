@@ -22,6 +22,30 @@ docs:
   - ALLOWED_HOSTS
   - 서비스 재시작
   - 제거
+- path: docs/guide/remote-workflow.md
+  title: 다른 기기에서 쓰기·SSH 터널·Tailscale·파일 주고받기
+  summary: 뷰어가 도는 PC(WSL 포함)를 맥북·아이패드에서 SSH 터널이나 Tailscale로 열고, 파일을 올리고 내려받고 Downloads 같은 폴더를 연결하는 전체 흐름과 자주 겪는 문제 해결
+  keywords:
+  - 원격
+  - 다른 기기
+  - 맥북
+  - 아이패드
+  - SSH 터널
+  - LocalForward
+  - ssh config
+  - Tailscale
+  - tailscale serve
+  - WSL
+  - 올리기
+  - 업로드
+  - 내려받기
+  - 다운로드
+  - MOUNTS
+  - Downloads
+  - '403'
+  - ALLOWED_HOSTS
+  - lsof
+  - 문제 해결
 - path: docs/guide/screens.md
   title: 화면 구성과 용어·홈 요약·현황 카드·Git 탭
   summary: 홈(요약·현황 카드·기록), 파일, 바뀐 파일, Git 커밋 그래프, 문서 탭이 무엇을 보여 주는지와 화면 부분을 부르는 이름

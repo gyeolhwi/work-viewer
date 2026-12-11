@@ -31,11 +31,13 @@ git clone https://github.com/gyeolhwi/work-viewer.git
 work-viewer/scripts/install.sh --root ~/Work --port 7320 --skills
 ```
 
-`http://127.0.0.1:7320`을 엽니다. 다른 기기에서 보는 방법과 운영 명령은 [설치 가이드](docs/guide/install.md)에 있습니다.
+`http://127.0.0.1:7320`을 엽니다. 운영 명령은 [설치 가이드](docs/guide/install.md)에 있습니다.
+
+맥북·아이패드 같은 다른 기기에서 SSH 터널이나 Tailscale로 열고 파일을 주고받는 흐름은 **[다른 기기에서 쓰기](docs/guide/remote-workflow.md)** 를 보세요.
 
 ## 문서
 
-- 가이드: [설치·실행과 다른 기기에서 보기](docs/guide/install.md), [화면 구성과 용어](docs/guide/screens.md)
+- 가이드: [설치·실행과 다른 기기에서 보기](docs/guide/install.md), [다른 기기에서 쓰기 (SSH·Tailscale·파일 주고받기)](docs/guide/remote-workflow.md), [화면 구성과 용어](docs/guide/screens.md)
 - 명세: [서버 구조·API·파일 감시와 에이전트 요약](docs/spec/server.md)
 - 전체 목록: [INDEX.md](INDEX.md)
 
