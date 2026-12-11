@@ -342,6 +342,10 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 
 .filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .chip { min-height: 34px; padding: 0 14px; display: inline-flex; align-items: center; border-radius: 99px; background: var(--fill); font-size: 15px; color: var(--ink); }
+.upload-btn { float: right; gap: 6px; cursor: pointer; color: var(--live); font-weight: 600; }
+.upload-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.upload-btn:focus-within { outline: 2px solid var(--live); outline-offset: 2px; }
+#main.dropping { outline: 3px dashed var(--live); outline-offset: -12px; }
 .chip.on { background: var(--live); color: #fff; font-weight: 600; }
 
 /* ---------- 파일 목록 ---------- */
@@ -448,7 +452,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 .toast.on.link { pointer-events: auto; cursor: pointer; }
-.toast.link::after { content: "보기"; margin-left: 14px; color: var(--live); font-weight: 600; }
+.toast.link::after { content: attr(data-act); margin-left: 14px; color: var(--live); font-weight: 600; }
 @media (max-width: 860px) { .toast { bottom: calc(88px + env(safe-area-inset-bottom)); } }
 .skeleton { height: 160px; border-radius: 14px; background: var(--rule-soft); animation: blink 1.2s infinite; }
 

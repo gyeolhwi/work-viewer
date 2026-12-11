@@ -41,6 +41,9 @@ docs:
   keywords:
   - server.ts
   - API
+  - 업로드
+  - 올리기
+  - CSRF
   - SSE
   - 파일 감시
   - activity.jsonl

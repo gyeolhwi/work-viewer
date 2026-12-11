@@ -3,12 +3,12 @@ id: spec-server
 title: 서버 구조·API·파일 감시와 에이전트 요약
 category: spec
 summary: Bun 서버가 작업공간을 감시해 SSE로 알리고, git·herdr·Claude Code 대화 기록을 읽어 API로 내주는 방식과 감추는 파일 규칙
-keywords: [server.ts, API, SSE, 파일 감시, activity.jsonl, herdr, agent-summary, Claude 대화 기록, git log, 비밀 파일, 보안]
+keywords: [server.ts, API, 업로드, 올리기, CSRF, SSE, 파일 감시, activity.jsonl, herdr, agent-summary, Claude 대화 기록, git log, 비밀 파일, 보안]
 related_files:
   - server.ts
   - agent-summary.ts
   - public/app.js
-last_updated: "2026-11-12"
+last_updated: "2026-12-11"
 ---
 # 서버 구조·API·파일 감시와 에이전트 요약
 
@@ -37,6 +37,19 @@ last_updated: "2026-11-12"
 | `GET /api/search?q=` | 파일 이름 찾기 |
 | `GET /api/ls?path=`, `/api/stat?path=` | 폴더 목록, 파일 정보 |
 | `GET /raw?path=[&download]` | 파일 내용. `content-security-policy: sandbox`로 내준다 |
+| `POST /api/upload?path=<폴더>` | multipart `file`(여러 개)을 그 폴더에 새 파일로 저장. 결과 `{ saved: [경로], errors: [{ name, error, status }] }`. 하나도 못 올리면 첫 실패 코드(400·409)로 답한다 |
+
+## 올리기 규칙
+
+쓰기는 `/api/upload` 하나뿐이고, 새 파일 추가만 한다. 점검: `scripts/upload-check.sh`.
+
+- `Origin` 헤더의 호스트가 `Host` 또는 `X-Forwarded-Host`(Tailscale serve 같은 프록시)와 같아야 한다. 아니거나 없으면 403. 다른 사이트가 몰래 올리는 것(CSRF)을 막는다.
+- 그 호스트 이름은 `localhost`·`127.0.0.1`·`[::1]`·`*.ts.net`이거나 환경 변수 `ALLOWED_HOSTS`(쉼표 구분)에 있어야 한다. 공격자 도메인을 127.0.0.1로 돌리는 DNS 리바인딩을 막는다.
+- 폴더는 `/api/ls`와 같은 경로 검사를 거친다. 작업공간 밖이거나, 폴더가 아니거나, 경로에 점으로 시작하는 폴더(`.git` 등)가 있으면 404.
+- 이름에 `/`·`\`가 있거나 점으로 시작하거나, 숨기는 이름·감추는 파일 이름이면 400.
+- 쓰다 실패하면 반쪽 파일을 지우고 그 파일만 실패로 알린다.
+- 같은 이름이 있으면 덮어쓰지 않고 409(`wx`로 연다).
+- 로그인이 없다. 뷰어 주소를 tailnet·SSH 터널 안에서만 여는 전제로 쓴다.
 
 ## 감추는 것
 
