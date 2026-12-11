@@ -58,6 +58,8 @@ const I = {
   lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
   up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></svg>',
   dl: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>',
   ext: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
 };
 function fileKind(name, dir) {
@@ -273,6 +275,7 @@ function setNav(name) {
   });
 }
 async function render(soft = false, changed = null) {
+  if (state.editing) { if (soft) return; state.editing = false; } // 편집 중에는 실시간 갱신이 입력을 지우지 않게
   const r = parseRoute();
   const same = state.route && state.route.key === JSON.stringify(r);
   r.key = JSON.stringify(r);
@@ -867,25 +870,74 @@ async function viewPath(path, changed) {
   const name = path.split("/").pop();
   const e = extOf(name);
   const raw = `/raw?path=${encodeURIComponent(path)}`;
-  let body = "", flush = false;
+  let body = "", flush = false, txt = null;
   if (st.secret) body = '<p class="empty">비밀번호나 키가 들어 있을 수 있는 파일이라 내용을 보여 주지 않습니다.</p>';
   else if (IMG.includes(e)) body = `<img class="media" src="${raw}&v=${st.mtime}" alt="${esc(name)}">`;
   else if (VID.includes(e)) body = `<video src="${raw}" controls playsinline></video>`;
   else if (e === "pdf") { body = `<iframe src="${raw}&v=${st.mtime}" title="${esc(name)}"></iframe>`; flush = true; }
   else if (st.text) {
-    const txt = await fetch(raw).then((r) => r.text());
+    txt = await fetch(raw).then((r) => r.text());
     if (name === "INDEX.md" && /```ya?ml/.test(txt)) body = await renderIndex(txt, path);
     else if (e === "md" || e === "markdown") body = renderMarkdown(txt, path);
     else { body = renderCode(txt, e); flush = true; }
   } else body = `<p class="empty">이 형식은 미리 볼 수 없습니다. 내려받아 여세요 (${size(st.size)}).</p>`;
+  // 서버가 받지 않는 숨김 경로는 버튼도 내지 않는다. 깨진 글자(UTF-8 아님)가 있으면 저장할 때 망가지므로 편집을 막는다.
+  const writable = !st.secret && !path.split("/").some((seg) => seg.startsWith("."));
+  state.file = { path, name, mtime: st.mtime, txt };
+  const fileActs = !writable ? "" : `${txt != null && !txt.includes("\uFFFD") ? `<button class="icon-btn" data-file="edit" aria-label="편집">${I.edit}</button>` : ""}<button class="icon-btn" data-file="trash" aria-label="삭제">${I.trash}</button>`;
   const recent = Date.now() - st.mtime < 5 * 60_000;
+  state.editing = false; // 불러오는 사이에 편집을 눌렀어도 아래에서 화면을 새로 그리므로 편집 상태를 맞춘다
   main.innerHTML = `${crumbs(path)}<article class="sheet">
     <div class="sheet-h"><h1>${esc(name)}</h1>${recent ? '<span class="tag">방금 수정</span>' : ""}
       <span class="info" title="${fullTime(st.mtime)}">${size(st.size)}, ${ago(st.mtime)} 수정</span>
-      ${st.secret ? "" : `<span class="acts"><a class="icon-btn" href="${raw}" target="_blank" rel="noopener" aria-label="새 창에서 열기">${I.ext}</a><a class="icon-btn" href="${raw}&download" aria-label="내려받기">${I.dl}</a></span>`}</div>
+      ${st.secret ? "" : `<span class="acts"><a class="icon-btn" href="${raw}" target="_blank" rel="noopener" aria-label="새 창에서 열기">${I.ext}</a><a class="icon-btn" href="${raw}&download" aria-label="내려받기">${I.dl}</a>${fileActs}</span>`}</div>
     <div class="sheet-b ${flush ? "flush" : ""}">${body}</div></article>`;
   if (changed === path) toast("파일이 바뀌어 다시 불러왔습니다");
 }
+
+// ---------- 편집·삭제 ----------
+// textarea 는 줄바꿈을 \n 으로 바꾸므로 비교도 \n 기준으로 한다
+const editDirty = () => { const ta = $(".editor textarea"); return !!(state.editing && ta && ta.value !== state.file.txt.replace(/\r\n/g, "\n")); };
+async function fileCall(method, f, body) {
+  try {
+    const res = await fetch(`/api/file?path=${encodeURIComponent(f.path)}&mtime=${f.mtime}`, { method, body });
+    const r = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+    return res.ok ? r : { error: r.error ?? `HTTP ${res.status}` };
+  } catch (e) { return { error: String(e) }; }
+}
+main.addEventListener("click", async (e) => {
+  const act = e.target.closest("[data-file]")?.dataset.file, f = state.file;
+  if (!act || !f) return;
+  if (act === "edit" && !state.editing) {
+    state.editing = true;
+    const b = $(".sheet-b");
+    b.classList.add("flush");
+    b.innerHTML = `<div class="editor"><textarea spellcheck="false" aria-label="${esc(f.name)} 내용"></textarea>
+      <div class="editor-acts"><button class="chip" data-file="cancel">취소</button><button class="chip on" data-file="save">저장</button></div></div>`;
+    const ta = $(".editor textarea");
+    ta.value = f.txt;
+    ta.focus();
+  } else if (act === "cancel") {
+    if (editDirty() && !confirm("저장하지 않은 변경을 버릴까요?")) return;
+    state.editing = false;
+    render(true);
+  } else if (act === "save") {
+    const v = $(".editor textarea").value;
+    const r = await fileCall("PUT", f, f.txt.includes("\r\n") ? v.replace(/\n/g, "\r\n") : v); // 원래 줄바꿈(CRLF) 유지
+    if (r.error) return toast(`저장하지 못했습니다 — ${r.error}`);
+    state.editing = false;
+    toast("저장했습니다");
+    render(true);
+  } else if (act === "trash") {
+    if (!confirm(`${f.name} 파일을 휴지통(.trash)으로 옮길까요?`)) return;
+    const r = await fileCall("DELETE", f);
+    if (r.error) return toast(`지우지 못했습니다 — ${r.error}`);
+    state.editing = false;
+    toast(`휴지통으로 옮겼습니다: ${r.trashed}`);
+    location.hash = "#/f/" + enc(f.path.split("/").slice(0, -1).join("/"));
+  }
+});
+window.addEventListener("beforeunload", (e) => { if (editDirty()) e.preventDefault(); });
 
 // INDEX.md는 AI용 YAML 목록이라 사람이 읽기 좋게 문서 목록으로 보여 준다
 async function renderIndex(txt, path) {
@@ -1018,7 +1070,11 @@ async function viewSearch(q) {
 $("#q").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.value.trim()) location.hash = `#/search?q=${encodeURIComponent(e.target.value.trim())}`;
 });
-window.addEventListener("hashchange", () => render());
+window.addEventListener("hashchange", (e) => {
+  // 저장 안 한 편집이 있으면 떠나기 전에 묻고, 남기로 하면 주소만 되돌린다
+  if (editDirty() && !confirm("저장하지 않은 변경이 있습니다. 이 화면을 떠날까요?")) return history.replaceState(null, "", e.oldURL);
+  render();
+});
 setInterval(() => document.querySelectorAll("time[data-t]").forEach((el) => (el.textContent = clock(+el.dataset.t))), 30_000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) resync(); });
 // git 상태(커밋·푸시)는 파일 감시에 안 잡히므로 30초마다 다시 확인
