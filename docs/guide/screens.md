@@ -8,11 +8,11 @@ related_files:
   - public/app.js
   - public/style.css
   - public/index.html
-last_updated: "2026-11-12"
+last_updated: "2026-12-11"
 ---
 # 화면 구성과 용어
 
-읽기 전용이다. 뷰어에서 파일을 고치거나 에이전트에게 지시하지 않는다.
+파일을 고치거나 에이전트에게 지시하지 않는다. 쓰기는 폴더 화면의 **올리기**(버튼 또는 끌어다 놓기)로 새 파일을 추가하는 것뿐이다. 같은 이름이 있으면 덮어쓰지 않는다.
 
 ![홈](../images/home.png)
 
