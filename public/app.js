@@ -871,7 +871,7 @@ async function viewPath(path, changed) {
   const e = extOf(name);
   const raw = `/raw?path=${encodeURIComponent(path)}`;
   let body = "", flush = false, txt = null;
-  if (st.secret) body = '<p class="empty">비밀번호나 키가 들어 있을 수 있는 파일이라 내용을 보여 주지 않습니다.</p>';
+  if (st.locked) body = '<p class="empty">비밀번호나 키가 들어 있을 수 있는 파일이라 내용을 보여 주지 않습니다.</p>';
   else if (IMG.includes(e)) body = `<img class="media" src="${raw}&v=${st.mtime}" alt="${esc(name)}">`;
   else if (VID.includes(e)) body = `<video src="${raw}" controls playsinline></video>`;
   else if (e === "pdf") { body = `<iframe src="${raw}&v=${st.mtime}" title="${esc(name)}"></iframe>`; flush = true; }
@@ -882,15 +882,15 @@ async function viewPath(path, changed) {
     else { body = renderCode(txt, e); flush = true; }
   } else body = `<p class="empty">이 형식은 미리 볼 수 없습니다. 내려받아 여세요 (${size(st.size)}).</p>`;
   // 서버가 받지 않는 숨김 경로는 버튼도 내지 않는다. 깨진 글자(UTF-8 아님)가 있으면 저장할 때 망가지므로 편집을 막는다.
-  const writable = !st.secret && !path.split("/").some((seg) => seg.startsWith("."));
+  const writable = !st.locked && !path.split("/").slice(0, -1).some((seg) => seg.startsWith(".")) && (st.secret || !name.startsWith("."));
   state.file = { path, name, mtime: st.mtime, txt };
   const fileActs = !writable ? "" : `${txt != null && !txt.includes("\uFFFD") ? `<button class="icon-btn" data-file="edit" aria-label="편집">${I.edit}</button>` : ""}<button class="icon-btn" data-file="trash" aria-label="삭제">${I.trash}</button>`;
   const recent = Date.now() - st.mtime < 5 * 60_000;
   state.editing = false; // 불러오는 사이에 편집을 눌렀어도 아래에서 화면을 새로 그리므로 편집 상태를 맞춘다
   main.innerHTML = `${crumbs(path)}<article class="sheet">
-    <div class="sheet-h"><h1>${esc(name)}</h1>${recent ? '<span class="tag">방금 수정</span>' : ""}
+    <div class="sheet-h"><h1>${esc(name)}</h1>${recent ? '<span class="tag">방금 수정</span>' : ""}${st.secret && !st.locked ? '<span class="tag">비밀 파일</span>' : ""}
       <span class="info" title="${fullTime(st.mtime)}">${size(st.size)}, ${ago(st.mtime)} 수정</span>
-      ${st.secret ? "" : `<span class="acts"><a class="icon-btn" href="${raw}" target="_blank" rel="noopener" aria-label="새 창에서 열기">${I.ext}</a><a class="icon-btn" href="${raw}&download" aria-label="내려받기">${I.dl}</a>${fileActs}</span>`}</div>
+      ${st.locked ? "" : `<span class="acts"><a class="icon-btn" href="${raw}" target="_blank" rel="noopener" aria-label="새 창에서 열기">${I.ext}</a><a class="icon-btn" href="${raw}&download" aria-label="내려받기">${I.dl}</a>${fileActs}</span>`}</div>
     <div class="sheet-b ${flush ? "flush" : ""}">${body}</div></article>`;
   if (changed === path) toast("파일이 바뀌어 다시 불러왔습니다");
 }
