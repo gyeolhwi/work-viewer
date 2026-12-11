@@ -38,9 +38,10 @@ const IMG = ["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp", "ico"];
 const VID = ["mp4", "webm", "mov"];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}/;
 // onTap이 있으면 누를 수 있는 알림 (조금 더 오래 보인다)
-function toast(msg, onTap) {
+function toast(msg, onTap, act = "보기") {
   const t = $("#toast");
   t.textContent = msg;
+  t.dataset.act = act;
   t.classList.toggle("link", !!onTap);
   t.onclick = onTap ? () => { onTap(); t.classList.remove("on"); } : null;
   t.classList.add("on");
@@ -55,6 +56,7 @@ const I = {
   img: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/></svg>',
   code: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4"/></svg>',
   lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></svg>',
   dl: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
   ext: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
 };
@@ -275,6 +277,7 @@ async function render(soft = false, changed = null) {
   const same = state.route && state.route.key === JSON.stringify(r);
   r.key = JSON.stringify(r);
   state.route = r;
+  state.upDir = null;
   setNav(r.name);
   renderSide();
   const scroll = main.scrollTop;
@@ -786,7 +789,7 @@ async function viewProject(name, changed) {
     if (p?.backupCount) facts.push(`<span>백업 <b>${p.backupCount}개</b>, 마지막 ${esc(p.lastBackup)}</span>`);
   }
 
-  let html = `${crumbs(base)}<div class="head"><h1>${esc(name)}</h1><p>${esc(p?.blurb || (p?.git ? "개발 저장소" : p?.kind === "site" ? "사이트 유지보수" : "프로젝트 폴더"))}</p></div>
+  let html = `${crumbs(base)}<div class="head">${upBtn()}<h1>${esc(name)}</h1><p>${esc(p?.blurb || (p?.git ? "개발 저장소" : p?.kind === "site" ? "사이트 유지보수" : "프로젝트 폴더"))}</p></div>
     ${facts.length ? `<div class="facts">${facts.join("")}</div>` : ""}`;
   if (agents.length) html += `<section class="part">${part("여기서 일하는 에이전트")}<div class="band" id="projBand"></div></section>`;
   if (items.length) {
@@ -804,8 +807,50 @@ async function viewProject(name, changed) {
     html += `<section class="part">${part("README")}<div style="padding-top:24px">${renderMarkdown(txt, base + "/" + rd.name, true)}</div></section>`;
   }
   main.innerHTML = html;
+  state.upDir = base;
   if (agents.length) renderBand($("#projBand"), agents);
 }
+
+// ---------- 올리기 (맥북 등 다른 기기의 파일을 지금 폴더로) ----------
+const upBtn = () => `<label class="chip upload-btn">${I.up}올리기<input type="file" multiple hidden></label>`;
+async function uploadFiles(dir, files) {
+  if (!files?.length) return;
+  const fd = new FormData();
+  for (const f of files) fd.append("file", f);
+  toast(`${files.length}개 올리는 중…`);
+  let r;
+  try {
+    const res = await fetch(`/api/upload?path=${encodeURIComponent(dir)}`, { method: "POST", body: fd });
+    r = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  } catch (e) { r = { error: String(e) }; }
+  const saved = r.saved ?? [], errs = r.errors ?? [];
+  const fail = r.error ?? errs.map((e) => `${e.name}: ${e.error}`).join(", ");
+  if (!saved.length) { toast(`올리지 못했습니다 — ${fail}`); return; }
+  const where = saved.length === 1 ? saved[0] : dir;
+  toast(`${saved.length}개 올렸습니다: ${where}${fail ? ` (실패 ${errs.length}개 — ${fail})` : ""}`,
+    () => navigator.clipboard?.writeText(where), "경로 복사");
+  render(true);
+}
+main.addEventListener("change", (e) => {
+  if (!e.target.matches(".upload-btn input") || !state.upDir) return;
+  const files = [...e.target.files];
+  e.target.value = ""; // 실패 뒤 같은 파일을 다시 골라도 change 가 나게
+  uploadFiles(state.upDir, files);
+});
+main.addEventListener("dragover", (e) => {
+  if (!state.upDir || !e.dataTransfer?.types.includes("Files")) return;
+  e.preventDefault();
+  main.classList.add("dropping");
+});
+main.addEventListener("dragleave", (e) => { if (!main.contains(e.relatedTarget)) main.classList.remove("dropping"); });
+// 폴더 화면 밖에 떨어뜨려도 브라우저가 파일을 열며 뷰어를 떠나지 않게
+for (const ev of ["dragover", "drop"]) window.addEventListener(ev, (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
+main.addEventListener("drop", (e) => {
+  main.classList.remove("dropping");
+  if (!state.upDir || !e.dataTransfer?.files.length) return;
+  e.preventDefault();
+  uploadFiles(state.upDir, [...e.dataTransfer.files]);
+});
 
 // ---------- 폴더·파일 ----------
 async function viewPath(path, changed) {
@@ -814,8 +859,9 @@ async function viewPath(path, changed) {
   if (st.dir) {
     const ls = await api(`/api/ls?path=${encodeURIComponent(path)}`);
     const name = path.split("/").pop() || "Work";
-    main.innerHTML = `${crumbs(path)}<div class="head"><h1>${esc(name)}</h1><p>항목 ${ls.entries.length}개</p></div>
+    main.innerHTML = `${crumbs(path)}<div class="head">${upBtn()}<h1>${esc(name)}</h1><p>항목 ${ls.entries.length}개</p></div>
       <div class="files">${fileRows(path, ls.entries, changed)}</div>`;
+    state.upDir = path;
     return;
   }
   const name = path.split("/").pop();

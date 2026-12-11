@@ -1,6 +1,6 @@
-// Work Viewer — ~/Work 폴더·문서·에이전트를 브라우저에서 실시간으로 보는 읽기 전용 서버.
+// Work Viewer — ~/Work 폴더·문서·에이전트를 브라우저에서 실시간으로 보는 서버. 쓰기는 /api/upload(새 파일 추가)뿐이다.
 import { watch, realpathSync, statSync, existsSync } from "node:fs";
-import { readdir, stat, realpath } from "node:fs/promises";
+import { readdir, stat, realpath, writeFile, unlink } from "node:fs/promises";
 import { join, resolve, relative, basename, extname, sep } from "node:path";
 import { agentSummary } from "./agent-summary.ts";
 
@@ -48,6 +48,45 @@ async function safe(rel: string): Promise<string | null> {
 }
 const relOf = (abs: string) => relative(ROOT, abs).split(sep).join("/");
 const isSecret = (name: string) => SECRET.some((r) => r.test(name));
+// 업로드 파일 이름: 경로 조각·점으로 시작하는 이름(.envrc 등)·비밀 이름은 받지 않는다
+const badUploadName = (n: string) => !n || n.startsWith(".") || /[\/\\\0]/.test(n) || HIDDEN.has(n) || isSecret(n);
+// 업로드를 받는 주소. DNS 리바인딩(공격자 도메인이 127.0.0.1을 가리킴)을 막으려고 정해 둔 이름만 받는다.
+// tailnet 주소(*.ts.net)는 Tailscale만 발급하므로 허용. 그 밖의 이름은 ALLOWED_HOSTS(쉼표 구분)에 적는다.
+const ALLOWED_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", ...(process.env.ALLOWED_HOSTS ?? "").split(",").map((h) => h.trim()).filter(Boolean)]);
+const hostOk = (host: string) => { const name = host.replace(/:\d+$/, ""); return ALLOWED_HOSTS.has(name) || name.endsWith(".ts.net"); };
+// 다른 사이트가 몰래 POST 하는 것(CSRF)을 막는다: Origin 이 이 서버 주소(프록시면 X-Forwarded-Host)와 같고 허용된 이름이어야 한다
+function sameOrigin(req: Request): boolean {
+  const o = req.headers.get("origin");
+  if (!o) return false;
+  let host: string;
+  try { host = new URL(o).host; } catch { return false; }
+  return hostOk(host) && [req.headers.get("host"), req.headers.get("x-forwarded-host")].includes(host);
+}
+// 폴더(dir)에 새 파일만 쓴다. 같은 이름이 있으면 덮어쓰지 않는다(wx).
+async function upload(req: Request, dirRel: string): Promise<Response> {
+  if (!sameOrigin(req)) return json({ error: "다른 주소에서 온 요청은 받지 않습니다" }, 403);
+  const dir = await safe(dirRel);
+  // .git/hooks·.omc 같은 숨김 폴더에는 올리지 않는다
+  if (!dir || relOf(dir).split("/").some((seg) => seg.startsWith(".") || HIDDEN.has(seg)) || !(await stat(dir)).isDirectory())
+    return json({ error: "올릴 폴더를 찾을 수 없습니다" }, 404);
+  const files = (await req.formData()).getAll("file").filter((f): f is File => f instanceof File);
+  if (!files.length) return json({ error: "파일이 없습니다" }, 400);
+  const saved: string[] = [], errors: { name: string; error: string; status: number }[] = [];
+  for (const f of files) {
+    if (badUploadName(f.name)) { errors.push({ name: f.name, error: "받을 수 없는 파일 이름", status: 400 }); continue; }
+    const dest = join(dir, f.name);
+    try {
+      await writeFile(dest, new Uint8Array(await f.arrayBuffer()), { flag: "wx" });
+      saved.push(relOf(dest));
+    } catch (e: any) {
+      if (e?.code === "EEXIST") { errors.push({ name: f.name, error: "같은 이름의 파일이 이미 있습니다", status: 409 }); continue; }
+      // wx 로 우리가 만든 파일이므로, 쓰다 실패한 반쪽 파일은 지워 다시 올릴 수 있게 한다
+      await unlink(dest).catch(() => {});
+      errors.push({ name: f.name, error: `저장 실패 (${e?.code ?? e?.message ?? e})`, status: 500 });
+    }
+  }
+  return json({ saved, errors }, saved.length ? 200 : errors[0].status);
+}
 const isText = (name: string) => {
   const e = extname(name).toLowerCase();
   return TEXT_EXT.has(e) || ["Dockerfile", "Makefile", "LICENSE", "README", "AGENTS", "CLAUDE"].includes(name) || (!e && !name.startsWith("."));
@@ -365,6 +404,7 @@ Bun.serve({
         return json(await parseIndex(abs, dir ? dir + "/" : ""));
       }
       if (p === "/api/search") return json(await search(url.searchParams.get("q") ?? ""));
+      if (p === "/api/upload" && req.method === "POST") return await upload(req, url.searchParams.get("path") ?? "");
       if (p === "/api/ls") {
         const abs = await safe(url.searchParams.get("path") ?? "");
         if (!abs) return json({ error: "not found" }, 404);
