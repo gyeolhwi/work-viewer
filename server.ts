@@ -125,6 +125,8 @@ async function saveFile(req: Request, rel: string, mtime: string | null): Promis
 async function trashFile(req: Request, rel: string): Promise<Response> {
   const abs = await editable(req, rel);
   if (abs instanceof Response) return abs;
+  // 링크를 지우면 링크가 아니라 가리키는 원본이 옮겨지므로, 요청한 경로가 실제 경로와 다르면 받지 않는다
+  if (relOf(abs) !== rel.replace(/^\/+|\/+$/g, "")) return json({ error: "링크로 연결된 파일은 여기서 지울 수 없습니다" }, 400);
   const base = [...MOUNTS.values()].find((d) => abs.startsWith(d + sep)) ?? ROOT;
   const dest = join(base, ".trash", new Date().toISOString().replace(/[:.]/g, "-"), relative(base, abs));
   await mkdir(dirname(dest), { recursive: true });

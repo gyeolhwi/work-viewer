@@ -7,7 +7,7 @@ T=$(mktemp -d); PORT=${PORT:-7396}; BASE="http://127.0.0.1:$PORT"
 D="$T/root/Projects/demo"
 mkdir -p "$D/.git" "$D/sub" "$T/outside" "$T/dl"
 echo old > "$D/note.md"; echo x > "$D/.env"; echo x > "$D/.git/config"; echo x > "$D/pic.png"; echo x > "$T/outside/out.md"
-echo bye > "$D/sub/gone.txt"; echo keep > "$D/keep.txt"; echo dl > "$T/dl/d.txt"
+ln -s "$D/keep.txt" "$D/link.txt"; echo bye > "$D/sub/gone.txt"; echo keep > "$D/keep.txt"; echo dl > "$T/dl/d.txt"
 WORK_ROOT="$T/root" MOUNTS="Downloads=$T/dl" STATE_DIR="$T/state" PORT=$PORT bun server.ts > "$T/log" 2>&1 & PID=$!
 trap 'kill $PID 2>/dev/null; rm -rf "$T"' EXIT
 for _ in $(seq 50); do curl -s -o /dev/null "$BASE/" && break; sleep 0.1; done
@@ -54,6 +54,7 @@ check "비밀 파일 삭제 거부"       404 "$(del Projects/demo/.env "$BASE")
 check "숨김 폴더 삭제 거부"       404 "$(del Projects/demo/.git/config "$BASE")"
 check "../ 경로 삭제 거부"        404 "$(del ../outside/out.md "$BASE")"
 check "휴지통 안 파일 삭제 거부"  404 "$(del ".trash" "$BASE")"
+check "링크 삭제 거부"            400 "$(del Projects/demo/link.txt "$BASE")"
 same  "거부된 삭제는 그대로" keep "$D/keep.txt"
 [ -f "$D/.env" ] && [ -f "$D/.git/config" ] && [ -f "$T/outside/out.md" ] && echo "ok   거부 대상 파일 그대로" || { echo "FAIL 거부 대상이 사라짐"; fail=1; }
 # MOUNTS: 휴지통은 그 폴더 안에 생긴다

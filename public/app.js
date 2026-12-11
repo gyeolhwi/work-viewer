@@ -886,6 +886,7 @@ async function viewPath(path, changed) {
   state.file = { path, name, mtime: st.mtime, txt };
   const fileActs = !writable ? "" : `${txt != null && !txt.includes("\uFFFD") ? `<button class="icon-btn" data-file="edit" aria-label="편집">${I.edit}</button>` : ""}<button class="icon-btn" data-file="trash" aria-label="삭제">${I.trash}</button>`;
   const recent = Date.now() - st.mtime < 5 * 60_000;
+  state.editing = false; // 불러오는 사이에 편집을 눌렀어도 아래에서 화면을 새로 그리므로 편집 상태를 맞춘다
   main.innerHTML = `${crumbs(path)}<article class="sheet">
     <div class="sheet-h"><h1>${esc(name)}</h1>${recent ? '<span class="tag">방금 수정</span>' : ""}
       <span class="info" title="${fullTime(st.mtime)}">${size(st.size)}, ${ago(st.mtime)} 수정</span>
@@ -896,7 +897,7 @@ async function viewPath(path, changed) {
 
 // ---------- 편집·삭제 ----------
 // textarea 는 줄바꿈을 \n 으로 바꾸므로 비교도 \n 기준으로 한다
-const editDirty = () => state.editing && $(".editor textarea")?.value !== state.file.txt.replace(/\r\n/g, "\n");
+const editDirty = () => { const ta = $(".editor textarea"); return !!(state.editing && ta && ta.value !== state.file.txt.replace(/\r\n/g, "\n")); };
 async function fileCall(method, f, body) {
   try {
     const res = await fetch(`/api/file?path=${encodeURIComponent(f.path)}&mtime=${f.mtime}`, { method, body });
