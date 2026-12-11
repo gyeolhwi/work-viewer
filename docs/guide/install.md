@@ -77,6 +77,7 @@ WORK_ROOT=~/Work PORT=7320 bun server.ts
 | `STATE_DIR` | `~/.local/state/work-viewer` | 바뀐 파일 기록(`activity.jsonl`, 30일치) 위치 |
 | `MOUNTS` | 없음 | 작업공간 밖에서 함께 열 폴더. `이름=절대경로`를 쉼표로 잇는다. 예: `Downloads=/home/me/Downloads`. 루트 목록에 그 이름으로 보이고 보기·내려받기·올리기가 된다. 바뀐 파일 감시·검색에는 들어가지 않는다 |
 | `ALLOWED_HOSTS` | 없음 | 올리기를 받을 추가 호스트 이름(쉼표 구분). `localhost`·`127.0.0.1`·`*.ts.net`은 기본 허용 |
+| `SHOW_SECRETS` | 없음 | `1`이면 `.env`·`credential` 같은 비밀 파일도 내용을 보여 주고 편집·삭제를 받는다. 로그인이 없으므로 뷰어 주소를 열 수 있는 기기는 모두 그 키를 읽게 된다. 혼자 쓰는 PC에서만 켠다 |
 
 서비스에 넣을 때는 설치 스크립트가 다시 써도 지워지지 않게 drop-in 파일을 쓴다.
 
