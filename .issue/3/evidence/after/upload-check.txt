@@ -1,0 +1,20 @@
+ok   새 파일 저장 (200)
+ok   내용 일치
+ok   같은 이름 덮어쓰기 거부 (409)
+ok   기존 파일 그대로
+ok   비밀 파일 이름 거부 (400)
+ok   ../ 경로 거부 (404)
+ok   심볼릭 링크 탈출 거부 (404)
+ok   작업공간 밖에 쓰지 않음
+ok   다른 Origin 거부 (403)
+ok   Origin 없음 거부 (403)
+ok   숨김 폴더 거부 (404)
+ok   DNS 리바인딩 거부 (403)
+ok   프록시 Host 허용 (200)
+ok   루트 목록에 Downloads
+ok   Downloads 에 올리기 (200)
+ok   Downloads 실제 폴더에 저장
+ok   Downloads 파일 열기 (200)
+ok   경로 표기 Downloads/a.txt
+ok   Downloads/.. 탈출 거부 (404)
+ok   Downloads 링크 탈출 거부 (404)
