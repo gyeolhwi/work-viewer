@@ -1,7 +1,7 @@
-// Work Viewer — ~/Work 폴더·문서·에이전트를 브라우저에서 실시간으로 보는 서버. 쓰기는 /api/upload(새 파일 추가)뿐이다.
+// Work Viewer — ~/Work 폴더·문서·에이전트를 브라우저에서 실시간으로 보는 서버. 쓰기는 /api/upload(새 파일 추가)와 /api/file(텍스트 저장·휴지통 이동)뿐이다.
 import { watch, realpathSync, statSync, existsSync } from "node:fs";
-import { readdir, stat, realpath, writeFile, unlink } from "node:fs/promises";
-import { join, resolve, relative, basename, extname, sep } from "node:path";
+import { readdir, stat, realpath, writeFile, unlink, mkdir, rename } from "node:fs/promises";
+import { join, resolve, relative, basename, dirname, extname, sep } from "node:path";
 import { agentSummary } from "./agent-summary.ts";
 
 const ROOT = realpathSync(resolve(process.env.WORK_ROOT ?? `${process.env.HOME}/Work`));
@@ -17,7 +17,7 @@ for (const pair of (process.env.MOUNTS ?? "").split(",")) {
 }
 
 // 실시간 감시에서 빼는 경로 조각 (잡음이 많거나 볼 일이 없는 것)
-const NOISE = [/(^|\/)\.git(\/|$)/, /node_modules/, /__pycache__/, /(^|\/)\.omc(\/|$)/, /(^|\/)\.cache(\/|$)/,
+const NOISE = [/(^|\/)\.git(\/|$)/, /node_modules/, /__pycache__/, /(^|\/)\.omc(\/|$)/, /(^|\/)\.cache(\/|$)/, /(^|\/)\.trash(\/|$)/,
   // 빌드·개발 서버 캐시 (Next.js .next, Turborepo, Vite, Nuxt, Svelte, Parcel, 파이썬 도구 캐시)
   /(^|\/)\.(next|turbo|nuxt|svelte-kit|parcel-cache|vite|pytest_cache|mypy_cache|ruff_cache)(\/|$)/,
   /\.swp$/, /~$/, /\.DS_Store$/, /(^|\/)venvs\//, /\.tmp$/, /(^|\/)\.ovis(\/|$)/,
@@ -26,7 +26,7 @@ const NOISE = [/(^|\/)\.git(\/|$)/, /node_modules/, /__pycache__/, /(^|\/)\.omc(
 const TMP_WRITE = /^(.*)\.tmp\.\d+\.[0-9a-f]+$/;
 const recentTmp = new Map<string, number>();
 // 목록·검색에서 숨기는 이름
-const HIDDEN = new Set([".git", "node_modules", "__pycache__", ".DS_Store", ".omc"]);
+const HIDDEN = new Set([".git", "node_modules", "__pycache__", ".DS_Store", ".omc", ".trash"]);
 // 내용을 내려주지 않는 파일 (이름만 보임)
 const SECRET = [/^\.env(\..*)?$/, /\.pem$/, /\.key$/, /^id_(rsa|ed25519|ecdsa)/, /credential/i, /\.p12$/];
 
@@ -100,6 +100,36 @@ async function upload(req: Request, dirRel: string): Promise<Response> {
     }
   }
   return json({ saved, errors }, saved.length ? 200 : errors[0].status);
+}
+// 고치거나 지울 수 있는 파일인지 본다. 올리기와 같은 방어에 더해 비밀 파일·폴더는 받지 않는다.
+async function editable(req: Request, rel: string): Promise<string | Response> {
+  if (!sameOrigin(req)) return json({ error: "다른 주소에서 온 요청은 받지 않습니다" }, 403);
+  const abs = await safe(rel);
+  if (!abs || relOf(abs).split("/").some((seg) => seg.startsWith(".") || HIDDEN.has(seg)) || isSecret(basename(abs)) || !(await stat(abs)).isFile())
+    return json({ error: "고치거나 지울 수 있는 파일이 아닙니다" }, 404);
+  return abs;
+}
+// 텍스트 파일 내용을 바꾼다. 편집을 연 뒤 파일이 바뀌었으면(mtime 불일치) 덮어쓰지 않는다.
+async function saveFile(req: Request, rel: string, mtime: string | null): Promise<Response> {
+  const abs = await editable(req, rel);
+  if (abs instanceof Response) return abs;
+  if (!isText(basename(abs))) return json({ error: "텍스트 파일만 고칠 수 있습니다" }, 415);
+  const body = new Uint8Array(await req.arrayBuffer());
+  if (body.length >= 3_000_000) return json({ error: "3MB 이상은 저장하지 않습니다" }, 413);
+  // shortcut: 확인과 쓰기 사이의 아주 짧은 틈은 막지 못한다, 여러 사람이 동시에 고치게 되면 잠금으로 바꾼다
+  if ((await stat(abs)).mtimeMs !== Number(mtime)) return json({ error: "여는 사이에 파일이 바뀌었습니다. 다시 불러와 주세요" }, 409);
+  await writeFile(abs, body);
+  return json({ path: relOf(abs), mtime: (await stat(abs)).mtimeMs });
+}
+// 지우지 않고 기준 폴더의 .trash/<시각>/<원래 경로> 로 옮긴다 (되살릴 수 있게).
+async function trashFile(req: Request, rel: string): Promise<Response> {
+  const abs = await editable(req, rel);
+  if (abs instanceof Response) return abs;
+  const base = [...MOUNTS.values()].find((d) => abs.startsWith(d + sep)) ?? ROOT;
+  const dest = join(base, ".trash", new Date().toISOString().replace(/[:.]/g, "-"), relative(base, abs));
+  await mkdir(dirname(dest), { recursive: true });
+  await rename(abs, dest);
+  return json({ trashed: relative(base, dest).split(sep).join("/") });
 }
 const isText = (name: string) => {
   const e = extname(name).toLowerCase();
@@ -419,6 +449,8 @@ Bun.serve({
       }
       if (p === "/api/search") return json(await search(url.searchParams.get("q") ?? ""));
       if (p === "/api/upload" && req.method === "POST") return await upload(req, url.searchParams.get("path") ?? "");
+      if (p === "/api/file" && req.method === "PUT") return await saveFile(req, url.searchParams.get("path") ?? "", url.searchParams.get("mtime"));
+      if (p === "/api/file" && req.method === "DELETE") return await trashFile(req, url.searchParams.get("path") ?? "");
       if (p === "/api/ls") {
         const abs = await safe(url.searchParams.get("path") ?? "");
         if (!abs) return json({ error: "not found" }, 404);

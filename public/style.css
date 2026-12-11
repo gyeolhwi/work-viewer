@@ -390,6 +390,9 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .sheet-h .acts { display: flex; gap: 6px; }
 .icon-btn { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; background: var(--fill); color: var(--live); }
 .icon-btn:hover { color: var(--ink); background: var(--rule-soft); }
+.editor textarea { display: block; width: 100%; min-height: 60vh; padding: 16px 20px; border: 0; resize: vertical; background: var(--surface); color: var(--ink); font: 14px/1.65 var(--mono); tab-size: 2; }
+.editor textarea:focus { outline: 2px solid var(--live); outline-offset: -2px; }
+.editor-acts { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: .5px solid var(--rule); }
 .sheet-b { padding: clamp(22px, 4vw, 48px); }
 .sheet-b.flush { padding: 0; }
 .sheet img.media, .sheet video { display: block; max-width: 100%; margin: 0 auto; border-radius: 6px; }
