@@ -18,3 +18,4 @@ ok   Downloads 파일 열기 (200)
 ok   경로 표기 Downloads/a.txt
 ok   Downloads/.. 탈출 거부 (404)
 ok   Downloads 링크 탈출 거부 (404)
+ok   CREDENTIAL.md 내용 숨김 (404)
