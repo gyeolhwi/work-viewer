@@ -51,6 +51,9 @@ docs:
   summary: 홈(요약·현황 카드·기록), 파일, 바뀐 파일, Git 커밋 그래프, 문서 탭이 무엇을 보여 주는지와 화면 부분을 부르는 이름
   keywords:
   - 화면
+  - 한글 문서
+  - hwp
+  - hwpx
   - 용어
   - 홈
   - 요약
@@ -67,6 +70,10 @@ docs:
   summary: Bun 서버가 작업공간을 감시해 SSE로 알리고, git·herdr·Claude Code 대화 기록을 읽어 API로 내주는 방식과 감추는 파일 규칙
   keywords:
   - server.ts
+  - hwp
+  - hwpx
+  - 한글 문서
+  - kordoc
   - API
   - MOUNTS
   - Downloads

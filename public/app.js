@@ -870,11 +870,13 @@ async function viewPath(path, changed) {
   const name = path.split("/").pop();
   const e = extOf(name);
   const raw = `/raw?path=${encodeURIComponent(path)}`;
+  const hwp = e === "hwp" || e === "hwpx";
+  const view = hwp ? raw.replace("/raw", "/hwp") : raw; // 한글 문서는 서버가 HTML 로 바꿔 준다
   let body = "", flush = false, txt = null;
   if (st.locked) body = '<p class="empty">비밀번호나 키가 들어 있을 수 있는 파일이라 내용을 보여 주지 않습니다.</p>';
   else if (IMG.includes(e)) body = `<img class="media" src="${raw}&v=${st.mtime}" alt="${esc(name)}">`;
   else if (VID.includes(e)) body = `<video src="${raw}" controls playsinline></video>`;
-  else if (e === "pdf") { body = `<iframe src="${raw}&v=${st.mtime}" title="${esc(name)}"></iframe>`; flush = true; }
+  else if (e === "pdf" || hwp) { body = `<iframe src="${view}&v=${st.mtime}" title="${esc(name)}"></iframe>`; flush = true; }
   else if (st.text) {
     txt = await fetch(raw).then((r) => r.text());
     if (name === "INDEX.md" && /```ya?ml/.test(txt)) body = await renderIndex(txt, path);
@@ -890,7 +892,7 @@ async function viewPath(path, changed) {
   main.innerHTML = `${crumbs(path)}<article class="sheet">
     <div class="sheet-h"><h1>${esc(name)}</h1>${recent ? '<span class="tag">방금 수정</span>' : ""}${st.secret && !st.locked ? '<span class="tag">비밀 파일</span>' : ""}
       <span class="info" title="${fullTime(st.mtime)}">${size(st.size)}, ${ago(st.mtime)} 수정</span>
-      ${st.locked ? "" : `<span class="acts"><a class="icon-btn" href="${raw}" target="_blank" rel="noopener" aria-label="새 창에서 열기">${I.ext}</a><a class="icon-btn" href="${raw}&download" aria-label="내려받기">${I.dl}</a>${fileActs}</span>`}</div>
+      ${st.locked ? "" : `<span class="acts"><a class="icon-btn" href="${view}" target="_blank" rel="noopener" aria-label="새 창에서 열기">${I.ext}</a><a class="icon-btn" href="${raw}&download" aria-label="내려받기">${I.dl}</a>${fileActs}</span>`}</div>
     <div class="sheet-b ${flush ? "flush" : ""}">${body}</div></article>`;
   if (changed === path) toast("파일이 바뀌어 다시 불러왔습니다");
 }

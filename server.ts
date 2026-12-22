@@ -418,6 +418,37 @@ setInterval(pollAgents, 3000);
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), {
   status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 
+// ---------- 한글 문서 ----------
+const HWP_MAX = 50_000_000, HWP_TIMEOUT = 30_000, HWP_JOBS = 2; // 무거운 문서는 하나에 수백 MB 를 쓴다
+let hwpRunning = 0;
+const hwpQueue: (() => void)[] = [];
+const SANDBOX = { "cache-control": "no-cache", "x-content-type-options": "nosniff", "content-security-policy": "sandbox" };
+// 화면 안 iframe 에 그대로 보이므로 안내도 HTML 로 답한다
+const hwpNote = (msg: string, status: number) => new Response(
+  `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>미리보기 안내</title><p style="font:16px/1.6 sans-serif;padding:24px;color:#555">${msg}</p></html>`,
+  { status, headers: { ...SANDBOX, "content-type": "text/html; charset=utf-8" } });
+async function renderHwp(abs: string, signal: AbortSignal): Promise<Response> {
+  if (hwpRunning >= HWP_JOBS) await new Promise<void>((go) => hwpQueue.push(go)); // 끝난 변환이 자리를 그대로 넘긴다
+  else hwpRunning++;
+  try { return signal.aborted ? new Response(null, { status: 499 }) : await convertHwp(abs, signal); }
+  finally { const next = hwpQueue.shift(); if (next) next(); else hwpRunning--; }
+}
+async function convertHwp(abs: string, signal: AbortSignal): Promise<Response> {
+  if ((await stat(abs)).size > HWP_MAX) return hwpNote("50MB가 넘는 문서는 미리 볼 수 없습니다. 내려받아 여세요.", 413);
+  // shortcut: 변환 중 서버가 강제로 죽으면 자식이 끝날 때까지 남는다, 직접 실행에서 문제가 되면 자식에도 시간 제한을 둔다
+  // --no-install: 의존성이 없을 때 bun 이 몰래 내려받지 않게 한다
+  const p = Bun.spawn([process.execPath, "--no-install", join(import.meta.dir, "hwp-render.ts"), abs],
+    { cwd: import.meta.dir, stdout: "pipe", stderr: "pipe", signal, timeout: HWP_TIMEOUT, killSignal: "SIGKILL" });
+  const [html, err, code] = await Promise.all([new Response(p.stdout).arrayBuffer(), new Response(p.stderr).text(), p.exited]);
+  if (code === 0) return new Response(html, { headers: { ...SANDBOX, "content-type": "text/html; charset=utf-8" } });
+  if (p.signalCode) return hwpNote("문서를 바꾸는 데 너무 오래 걸려 멈췄습니다. 내려받아 여세요.", 504);
+  if (/Cannot find (module|package)/.test(err)) return hwpNote("한글 문서 변환 도구가 설치되지 않았습니다. 뷰어 폴더에서 bun install 을 실행하세요.", 503);
+  if (/암호/.test(err)) return hwpNote("암호가 걸린 문서라 미리 볼 수 없습니다. 내려받아 여세요.", 422);
+  if (/hwp3/.test(err)) return hwpNote("한글 3.x 이전 형식이라 미리 볼 수 없습니다. 내려받아 여세요.", 422);
+  console.error(`hwp: ${relOf(abs)}: ${err.slice(0, 500)}`);
+  return hwpNote("문서가 깨졌거나 지원하지 않는 형식이라 미리 볼 수 없습니다. 내려받아 여세요.", 422);
+}
+
 Bun.serve({
   port: PORT, hostname: HOST, idleTimeout: 0,
   async fetch(req) {
@@ -489,6 +520,11 @@ Bun.serve({
           "x-content-type-options": "nosniff", "content-security-policy": "sandbox" };
         if (url.searchParams.has("download")) headers["content-disposition"] = `attachment; filename*=UTF-8''${encodeURIComponent(basename(abs))}`;
         return new Response(f, { headers });
+      }
+      if (p === "/hwp") {
+        const abs = await safe(url.searchParams.get("path") ?? "");
+        if (!abs || !/\.hwpx?$/i.test(abs) || (isSecret(basename(abs)) && !secretOk(req, abs)) || !(await stat(abs)).isFile()) return new Response("not found", { status: 404 });
+        return await renderHwp(abs, req.signal);
       }
       // 정적 파일
       const file = p === "/" ? "index.html" : p.slice(1);
