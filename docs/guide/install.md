@@ -7,13 +7,13 @@ keywords: [설치, install, install.sh, systemd, launchd, Tailscale, SSH 터널,
 related_files:
   - scripts/install.sh
   - server.ts
-last_updated: "2026-12-11"
+last_updated: "2026-12-22"
 ---
 # 설치·실행과 다른 기기에서 보기
 
 ## 필요한 것
 
-- [Bun](https://bun.sh) — 서버 실행. 다른 의존성은 없다.
+- [Bun](https://bun.sh) — 서버 실행. 한글 문서 미리보기용 `kordoc`(약 76MB)은 설치 스크립트가 `bun install`로 함께 받는다. 받지 못해도 나머지 화면은 그대로 쓴다.
 - (선택) herdr — 실행 중인 AI 에이전트 목록. 없으면 홈의 에이전트 부분만 비고 나머지 화면은 그대로 쓴다.
 - (선택) [uv](https://docs.astral.sh/uv/) — `INDEX.md` 생성 도구(`skills/docs-tidy`)를 돌릴 때.
 - (선택) git — Git 탭과 요약의 커밋 제목.
@@ -61,11 +61,14 @@ journalctl --user -u work-viewer -f        # 로그 (macOS: ~/.local/state/work-
 scripts/install.sh --uninstall             # 서비스 제거. 기록과 코드는 남긴다
 ```
 
+이미 쓰던 뷰어를 새 버전으로 올릴 때는 `git pull` 뒤에 `bun install`을 하고 서비스를 재시작한다.
+
 로그아웃해도 계속 돌게 하려면 Linux에서 한 번 `sudo loginctl enable-linger $USER`.
 
 ## 직접 실행과 환경 변수
 
 ```sh
+bun install                              # 처음 한 번 (한글 문서 미리보기용)
 WORK_ROOT=~/Work PORT=7320 bun server.ts
 ```
 
