@@ -66,6 +66,8 @@ if [[ -z "$BUN" ]]; then
   echo "bun이 없습니다. 먼저 설치하세요: curl -fsSL https://bun.sh/install | bash" >&2
   exit 1
 fi
+# 한글 문서 미리보기 의존성. 실패해도 나머지 화면은 쓸 수 있으므로 설치를 멈추지 않는다
+(cd "$APP_DIR" && "$BUN" install --frozen-lockfile) || echo "한글 문서 미리보기 의존성을 설치하지 못했습니다. 나중에 $APP_DIR 에서 bun install 을 실행하세요." >&2
 STATE_DIR="${HOME}/.local/state/work-viewer"
 mkdir -p "$STATE_DIR"
 

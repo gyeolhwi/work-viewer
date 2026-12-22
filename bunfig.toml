@@ -1,0 +1,3 @@
+[install]
+# kordoc 의 OCR·그림 변환 의존성(300MB 이상)은 미리보기에 쓰지 않는다
+optional = false
